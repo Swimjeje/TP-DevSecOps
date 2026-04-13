@@ -1,0 +1,76 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak-deployment
+  namespace: __NAMESPACE__
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      containers:
+      - name: keycloak
+        # L'image que notre CI va construire et mettre à jour
+        image: 192.168.20.40:5050/saas-apps/saas-kc/keycloak:6bb1fe7e
+        env:
+        - name: KEYCLOAK_ADMIN
+          value: "admin"
+        - name: KEYCLOAK_ADMIN_PASSWORD
+          value: "ensibs2026"
+        - name: KC_PROXY
+          value: "edge"
+        # --- NOUVELLES VARIABLES A AJOUTER ---
+        - name: KC_HOSTNAME_STRICT_HTTPS
+          value: "false"
+        - name: KC_HOSTNAME_STRICT
+          value: "false"
+        - name: FRONTEND_DOMAIN
+          value: "__DOMAIN__"
+        # -------------------------------------
+        ports:
+        - containerPort: 8080
+        imagePullPolicy: Always
+      imagePullSecrets:
+      - name: gitlab-secret
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-svc
+  namespace: __NAMESPACE__
+spec:
+  selector:
+    app: keycloak
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8080
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: keycloak-ingress
+  namespace: __NAMESPACE__
+  annotations:
+    ingressclass.kubernetes.io/is-default-class: "true"
+spec:
+  rules:
+  # Attention au sous-domaine "auth." !
+  - host: auth.__DOMAIN__
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: keycloak-svc
+            port:
+              number: 80

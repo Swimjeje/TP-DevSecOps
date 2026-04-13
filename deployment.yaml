@@ -1,0 +1,64 @@
+---
+# 1. LE DEPLOIEMENT (L'application)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: python-front-deployment
+  namespace: __NAMESPACE__
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: python-front
+  template:
+    metadata:
+      labels:
+        app: python-front
+    spec:
+      containers:
+      - name: python-front
+        image: 192.168.20.40:5050/saas-apps/saas-python-api-front/python-front:INIT
+        ports:
+        - containerPort: 5000
+        imagePullPolicy: Always
+      imagePullSecrets:
+      - name: gitlab-secret
+
+---
+# 2. LE SERVICE (Le routeur interne)
+apiVersion: v1
+kind: Service
+metadata:
+  name: python-front-svc
+  namespace: __NAMESPACE__
+spec:
+  selector:
+    app: python-front
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 5000
+
+---
+# 3. L'INGRESS (La porte d'entrée Web)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: python-front-ingress
+  namespace: __NAMESPACE__
+  annotations:
+    # Optionnel mais utile pour éviter les erreurs avec les Ingress Controllers récents
+    ingressclass.kubernetes.io/is-default-class: "true"
+spec:
+  rules:
+  - host: __DOMAIN__
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: python-front-svc
+            port:
+              number: 80
+

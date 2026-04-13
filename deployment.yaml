@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
       - name: python-front
-        image: 192.168.20.40:5050/saas-apps/saas-python-api-front/python-front:INIT
+        image: 192.168.20.40:5050/saas-apps/saas-python-api-front/python-front:01cdbaff
         ports:
         - containerPort: 5000
         imagePullPolicy: Always

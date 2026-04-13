@@ -1,0 +1,71 @@
+stages:
+  - deploy
+  - destroy
+
+# Ce bloc s'exécute avant tous les jobs. Il analyse la branche en cours.
+before_script:
+  - echo "🔍 Analyse de l'environnement cible..."
+  - |
+    if [ "$CI_COMMIT_BRANCH" == "staging" ]; then
+      export ENV_NAMESPACE="staging"
+      export ENV_DOMAIN="staging.ensibs.coco"
+    elif [ "$CI_COMMIT_BRANCH" == "preprod" ]; then
+      export ENV_NAMESPACE="preprod"
+      export ENV_DOMAIN="preprod.ensibs.coco"
+    elif [ "$CI_COMMIT_BRANCH" == "prod" ]; then
+      export ENV_NAMESPACE="prod"
+      export ENV_DOMAIN="www.ensibs.coco"
+    else
+      echo "⚠️  Branche inconnue. Arrêt."
+      exit 1
+    fi
+  - 'echo "🎯 Cible définie -> Namespace: $ENV_NAMESPACE | Domaine: $ENV_DOMAIN"'
+
+
+  # Remplacement des balises dans le fichier YAML
+  - sed -i "s|__NAMESPACE__|$ENV_NAMESPACE|g" *.yaml
+  - sed -i "s|__DOMAIN__|$ENV_DOMAIN|g" *.yaml
+
+# --- Le job de déploiement automatique ---
+deploy_to_k3s:
+  stage: deploy
+  image: 
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  script:
+    - 'CLEAN_TOKEN=$(echo "$KUBE_TOKEN" | tr -d "\r" | tr -d "\n" | tr -d " ")'
+    - 'echo "$KUBE_CA_PEM" > kube-ca.pem'
+    - kubectl config set-cluster k3s --server="$KUBE_URL" --certificate-authority=kube-ca.pem
+    - kubectl config set-credentials gitlab --token="$CLEAN_TOKEN"
+    - kubectl config set-context default --cluster=k3s --user=gitlab
+    - kubectl config use-context default
+    - echo "🚀 Application des manifestes sur K3s..."
+    - for file in *.yaml; do kubectl apply -f "$file"; done
+    #- echo "🚀 Application des manifestes sur K3s..."
+    #- kubectl apply -f deployment.yaml
+  rules:
+    # On autorise le déploiement sur les 3 branches environnement !
+    - if: $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "preprod" || $CI_COMMIT_BRANCH == "prod"
+
+
+# --- Le bouton d'autodestruction ---
+destroy_k3s:
+  stage: destroy
+  image: 
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
+  script:
+    - 'CLEAN_TOKEN=$(echo "$KUBE_TOKEN" | tr -d "\r" | tr -d "\n" | tr -d " ")'
+    - 'echo "$KUBE_CA_PEM" > kube-ca.pem'
+    - kubectl config set-cluster k3s --server="$KUBE_URL" --certificate-authority=kube-ca.pem
+    - kubectl config set-credentials gitlab --token="$CLEAN_TOKEN"
+    - kubectl config set-context default --cluster=k3s --user=gitlab
+    - kubectl config use-context default
+    - echo "🗑️  Suppression de l'application sur K3s..."
+    - for file in *.yaml; do kubectl delete -f "$file"; done
+  rules:
+    - if: $CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "preprod" || $CI_COMMIT_BRANCH == "prod"
+      when: manual
+      allow_failure: true
+
+
